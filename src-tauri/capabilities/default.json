@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capabilities for Iroh IDE",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "fs:allow-read-dir",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
+    "fs:allow-exists",
+    "dialog:default",
+    "dialog:allow-open",
+    {
+      "identifier": "fs:scope",
+      "allow": [
+        "/Users/hasnainsikora/Projects/**",
+        "/Users/hasnainsikora/Projects"
+      ]
+    }
+  ]
+}

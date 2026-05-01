@@ -1,0 +1,18 @@
+export const P = {
+  bg: "#f4f6f7",
+  panel: "#eaecef",
+  sidebar: "#e2e6e9",
+  border: "#c8cdd3",
+  hover: "#d5dade",
+  accent: "#4a7c6f",
+  accentSoft: "#6fa396",
+  green: "#4a7c6f",
+  yellow: "#b8902a",
+  red: "#a85050",
+  pink: "#a0607a",
+  blue: "#3d6694",
+  text: "#1e2a2e",
+  muted: "#6a7d84",
+  actBar: "#dde2e6",
+  actIcon: "#7a9099",
+};
