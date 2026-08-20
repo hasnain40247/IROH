@@ -1,4 +1,5 @@
-export const P = {
+export const LIGHT = {
+  isDark: false,
   bg: "#f4f6f7",
   panel: "#eaecef",
   sidebar: "#e2e6e9",
@@ -16,3 +17,25 @@ export const P = {
   actBar: "#dde2e6",
   actIcon: "#7a9099",
 };
+
+export const DARK = {
+  isDark: true,
+  bg: "#1a2127",
+  panel: "#1e2830",
+  sidebar: "#1c2530",
+  border: "#2e3d48",
+  hover: "#263340",
+  accent: "#5a9e8a",
+  accentSoft: "#4a7c6f",
+  green: "#5a9e8a",
+  yellow: "#d4a843",
+  red: "#c46060",
+  pink: "#c07898",
+  blue: "#5a88b8",
+  text: "#d4e0e8",
+  muted: "#6a8a96",
+  actBar: "#182028",
+  actIcon: "#5a7a88",
+};
+
+export const P = LIGHT;

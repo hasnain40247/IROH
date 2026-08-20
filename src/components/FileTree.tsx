@@ -1,11 +1,12 @@
 
 import { useState } from "react";
-import { P } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 import { FileNode } from "../types/types";
 import { VscChevronDown, VscChevronRight, VscFolder, VscFolderOpened } from "react-icons/vsc";
 import { FileTypeIcon } from "./FileTypeIcon";
 
 export function FileTree({ nodes, depth = 0, onOpen }: { nodes: FileNode[]; depth?: number; onOpen: (n: FileNode) => void }) {
+    const P = useTheme();
     const [open, setOpen] = useState<Record<string, boolean>>({ src: true });
     return (
       <div>

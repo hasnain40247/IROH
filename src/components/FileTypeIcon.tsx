@@ -1,10 +1,11 @@
 import { VscFile, VscPython, VscJson, VscMarkdown } from "react-icons/vsc";
 import { SiRust, SiToml } from "react-icons/si";
 import { TbBrandTypescript, TbBrandJavascript, TbBrandCss3, TbBrandHtml5 } from "react-icons/tb";
-import { P } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
+import irohIcon from "../assets/icon.png";
 
-import irohIcon from "../assets/icon.png"
 export function FileTypeIcon({ name, size = 13 }: { name: string; size?: number }) {
+  const P = useTheme();
   const ext = name.split(".").pop() ?? "";
   const style = { flexShrink: 0 };
 
@@ -21,9 +22,9 @@ export function FileTypeIcon({ name, size = 13 }: { name: string; size?: number 
     return (
       <img
         src={irohIcon}
-        width={14}
-        height={14}
-        style={{ flexShrink: 0 }}
+        width={size}
+        height={size}
+        style={{ flexShrink: 0, filter: P.isDark ? "invert(1) brightness(0.85)" : "none" }}
       />
     );
   }

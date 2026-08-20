@@ -7,7 +7,8 @@ import { FileTypeIcon } from "./components/FileTypeIcon";
 import { Resizer } from "./components/Resizer";
 import { FileTree } from "./components/FileTree";
 import { ActBtn } from "./components/ActBtn";
-import { P } from "./theme/theme";
+import { LIGHT, DARK } from "./theme/theme";
+import { ThemeCtx } from "./theme/ThemeContext";
 import { OutputPane } from "./components/OutputPane";
 import Starter from "./components/Starter";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -21,6 +22,9 @@ const SIDEBAR_MIN = 120, SIDEBAR_MAX = 480;
 const OUTPUT_MIN  = 28,  OUTPUT_MAX  = 500;
 
 export default function App() {
+  const [isDark, setIsDark] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const P = isDark ? DARK : LIGHT;
   const [hasWorkspace, setHasWorkspace] = useState(false);
   const [tabs, setTabs] = useState<Tab[]>([]);
 const [activeTab, setActiveTab] = useState<string | null>(null);
@@ -35,6 +39,8 @@ const [activeTab, setActiveTab] = useState<string | null>(null);
   const [outputH, setOutputH]       = useState(180);
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
   const [fileTree, setFileTree] = useState<FileNode | null>(null);
+  const [interpreter, setInterpreter] = useState<"java" | "c">("java");
+  const [binDir, setBinDir] = useState<string | null>(null);
   
   
 
@@ -130,15 +136,43 @@ useEffect(() => {
   invoke("init_shell");
 }, []);
 
+useEffect(() => {
+  invoke<string>("get_bin_dir").then(setBinDir);
+}, []);
+
 
 useEffect(() => {
   if (!workspacePath) return;
 
   invoke("watch_workspace", { path: workspacePath });
 
-  const unlisten = listen("workspace-changed", async () => {
+  const unlisten = listen<string[]>("workspace-changed", async (event) => {
+    const changedPaths = Array.isArray(event.payload) ? event.payload : [];
+
     const tree = await invoke<FileNode>("read_workspace", { path: workspacePath });
     setFileTree(tree);
+
+    if (changedPaths.length === 0) return;
+
+    setTabs(current => {
+      current.forEach(tab => {
+        if (tab.dirty || !tab.filePath) return;
+        if (!changedPaths.includes(tab.filePath)) return;
+
+        invoke<string>("read_file", { filePath: tab.filePath })
+          .then(newContent => {
+            setTabs(p =>
+              p.map(t =>
+                t.id === tab.id && !t.dirty && t.content !== newContent
+                  ? { ...t, content: newContent }
+                  : t
+              )
+            );
+          })
+          .catch(() => {});
+      });
+      return current;
+    });
   });
 
   return () => {
@@ -176,16 +210,16 @@ useEffect(() => {
 
 
   async function runCode() {
-    if (running || !currentTab) return;
-  
+    if (running || !currentTab || !binDir) return;
+
     setRunning(true);
-  
-    const cmd = `java -cp /Users/hasnainsikora/Projects/interpreter/src com.interpreter.iroh.Iroh "${currentTab.filePath}"\r`;
-  
-    await invoke("write_pty", {
-      input: cmd,
-    });
-  
+
+    const cmd = interpreter === "c"
+      ? `"${binDir}/ciroh" "${currentTab.filePath}"\r`
+      : `java -jar "${binDir}/iroh.jar" "${currentTab.filePath}"\r`;
+
+    await invoke("write_pty", { input: cmd });
+
     setRunning(false);
   }
   
@@ -259,10 +293,27 @@ useEffect(() => {
       ],
       colors: {
         "editor.background": "#f8fbf9",
-        "editor.foreground": P.text,
-        "editor.lineHighlightBackground": P.hover,
-        "editorLineNumber.foreground": P.actIcon,
-        "editorLineNumber.activeForeground": P.accent,
+        "editor.foreground": LIGHT.text,
+        "editor.lineHighlightBackground": LIGHT.hover,
+        "editorLineNumber.foreground": LIGHT.actIcon,
+        "editorLineNumber.activeForeground": LIGHT.accent,
+      },
+    });
+    monaco.editor.defineTheme("warm-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [
+        { token: "keyword", foreground: "d4935a", fontStyle: "bold" },
+        { token: "string", foreground: "6abf8a" },
+        { token: "number", foreground: "a08ad4" },
+        { token: "comment", foreground: "5a7a88", fontStyle: "italic" },
+      ],
+      colors: {
+        "editor.background": "#1a2127",
+        "editor.foreground": DARK.text,
+        "editor.lineHighlightBackground": DARK.hover,
+        "editorLineNumber.foreground": DARK.actIcon,
+        "editorLineNumber.activeForeground": DARK.accent,
       },
     });
   }
@@ -270,16 +321,20 @@ useEffect(() => {
 
   if (!workspacePath) {
     return (
-      <div style={{
-        position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-        display: "flex", flexDirection: "column",
-        background: P.bg, color: P.text, overflow: "hidden",
-        fontFamily: "'JetBrains Mono', monospace",
-      }}>
-     <Starter onOpenFolder={handleOpenFolder} /></div>
+      <ThemeCtx.Provider value={P}>
+        <div style={{
+          position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+          display: "flex", flexDirection: "column",
+          background: P.bg, color: P.text, overflow: "hidden",
+          fontFamily: "'JetBrains Mono', monospace",
+        }}>
+          <Starter onOpenFolder={handleOpenFolder} />
+        </div>
+      </ThemeCtx.Provider>
     );
   }
   return (
+    <ThemeCtx.Provider value={P}>
     <div style={{
       position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
       display: "flex", flexDirection: "column",
@@ -326,8 +381,11 @@ useEffect(() => {
 
 {/* Iroh theme toggle */}
 <button
-  onClick={() => {}}
-  title="Toggle theme"
+  onClick={() => {
+    setIsDark(d => !d);
+    setSpinning(true);
+  }}
+  title={isDark ? "Switch to light theme" : "Switch to dark theme"}
   style={{
     width: 28,
     height: 28,
@@ -346,13 +404,49 @@ useEffect(() => {
   onMouseLeave={e => (e.currentTarget.style.opacity = "0.75")}
 >
   <img
-        src={irohIcon}
-        width={14}
-        height={14}
-        style={{ flexShrink: 0 }}
-      />
-  
+    src={irohIcon}
+    width={14}
+    height={14}
+    style={{
+      flexShrink: 0,
+      animation: spinning ? "iroh-spin 0.4s ease-in-out" : "none",
+      filter: isDark ? "invert(1) brightness(0.85)" : "none",
+      transition: "filter 0.2s ease",
+    }}
+    onAnimationEnd={() => setSpinning(false)}
+  />
 </button>
+
+{/* Interpreter selector */}
+<select
+  value={interpreter}
+  onChange={e => setInterpreter(e.target.value as "java" | "c")}
+  title="Select interpreter"
+  style={{
+    height: 25,
+    marginRight: 4,
+    marginTop: 4,
+    marginBottom: 4,
+    paddingLeft: 8,
+    paddingRight: 20,
+    borderRadius: 20,
+    border: `1px solid ${P.border}`,
+    background: P.panel,
+    color: P.text,
+    fontSize: 11,
+    fontFamily: "inherit",
+    cursor: "pointer",
+    appearance: "none",
+    WebkitAppearance: "none",
+    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236a7d84'/%3E%3C/svg%3E")`,
+    backgroundRepeat: "no-repeat",
+    backgroundPosition: "right 7px center",
+    outline: "none",
+  }}
+>
+  <option value="java">Java</option>
+  <option value="c">C</option>
+</select>
 
 {/* Run button */}
 <button
@@ -392,7 +486,7 @@ useEffect(() => {
             {currentTab ? (
               <Editor
                 height="100%" width="100%"
-                theme="warm-light"
+                theme={isDark ? "warm-dark" : "warm-light"}
                 language={currentTab.language}
                 value={currentTab.content}
                 onChange={v => setTabs(p => p.map(t => t.id === activeTab ? { ...t, content: v ?? "", dirty: true } : t))}
@@ -544,7 +638,14 @@ useEffect(() => {
         ::-webkit-scrollbar-thumb { background: ${P.border}; border-radius: 3px; }
         ::-webkit-scrollbar-thumb:hover { background: ${P.muted}; }
         @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+        @keyframes iroh-spin {
+          0%   { transform: rotate(0deg)   scale(1);    }
+          40%  { transform: rotate(200deg) scale(1.25); }
+          70%  { transform: rotate(340deg) scale(0.9);  }
+          100% { transform: rotate(360deg) scale(1);    }
+        }
       `}</style>
     </div>
+    </ThemeCtx.Provider>
   );
 }

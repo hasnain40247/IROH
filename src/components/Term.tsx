@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
+import { WebglAddon } from "xterm-addon-webgl";
 import "xterm/css/xterm.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { P } from "../theme/theme";
+import { useTheme } from "../theme/ThemeContext";
 import { VscTerminal } from "react-icons/vsc";
 
 export function Term({
@@ -16,6 +17,7 @@ export function Term({
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const P = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -25,17 +27,21 @@ export function Term({
     if (!workspacePath) return;
 
     const term = new Terminal({
-      fontFamily: "JetBrains Mono, monospace",
-      fontSize: 12,
+      fontFamily: '"JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, "SF Mono", monospace',
+      fontSize: 13,
+      lineHeight: 1.0,
+      letterSpacing: 0,
       cursorBlink: true,
       cursorStyle: "block",
       scrollback: 5000,
-      convertEol: true,
+      allowProposedApi: true,
+      allowTransparency: false,
+      windowsMode: false,
       theme: {
         background: P.bg,
         foreground: P.text,
-        cursor: P.actIcon,
-        cursorAccent: P.actIcon,
+        cursor: P.accent,
+        cursorAccent: P.bg,
       },
     });
 
@@ -46,12 +52,27 @@ export function Term({
     term.open(ref.current);
     termRef.current = term;
 
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch {
+      // WebGL unavailable — falls back to canvas/DOM renderer
+    }
+
     fitAddon.fit();
 
-    invoke("init_pty", { cwd: workspacePath });
+    invoke("init_pty", {
+      cwd: workspacePath,
+      rows: term.rows,
+      cols: term.cols,
+    });
 
     const ro = new ResizeObserver(() => {
-      fitAddon.fit();
+      try {
+        fitAddon.fit();
+        invoke("resize_pty", { rows: term.rows, cols: term.cols });
+      } catch {}
     });
     ro.observe(ref.current);
 
@@ -71,19 +92,35 @@ export function Term({
   }, [workspacePath]);
 
   useEffect(() => {
-    if (!collapsed && fitAddonRef.current) {
+    if (!collapsed && fitAddonRef.current && termRef.current) {
       setTimeout(() => {
         fitAddonRef.current?.fit();
+        if (termRef.current) {
+          invoke("resize_pty", {
+            rows: termRef.current.rows,
+            cols: termRef.current.cols,
+          });
+        }
       }, 20);
     }
   }, [collapsed]);
+
+  useEffect(() => {
+    if (!termRef.current) return;
+    termRef.current.options.theme = {
+      background: P.bg,
+      foreground: P.text,
+      cursor: P.accent,
+      cursorAccent: P.bg,
+    };
+  }, [P.bg, P.text, P.accent]);
 
   function clearTerminal() {
     invoke("write_pty", { input: "clear\r" });
   }
 
   return (
-    <div style={{ height: "100%", width: "100%", display: "flex", flexDirection: "column" }}>
+    <div style={{ height: "100%", width: "100%", display: "flex", flexDirection: "column", background: P.bg, transition: "background 0.2s" }}>
       <div style={{
         height: 28,
         display: "flex",
@@ -143,6 +180,7 @@ export function Term({
           minHeight: 0,
           overflow: "hidden",
           display: collapsed ? "none" : "flex",
+          background: P.bg,
         }}
       />
     </div>
